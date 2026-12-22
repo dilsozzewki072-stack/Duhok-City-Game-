@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ku" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>دهۆک یا من — ترافیک و ژیان ل سەر نەخشەی</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Vazirmatn', sans-serif; }
+  body { background: #0f172a; color: #fff; overflow: hidden; height: 100vh; }
+  #map { width: 100vw; height: 100vh; z-index: 1; }
+
+  #lobby {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.93);
+    backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center;
+    z-index: 1000; padding: 16px;
+  }
+  .card {
+    width: 100%; max-width: 440px; background: #0f172a; border: 2px solid #f59e0b;
+    border-radius: 18px; padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+  }
+  .card h1 { color: #fbbf24; font-size: 21px; margin-bottom: 6px; }
+  .card p { color: #cbd5e1; font-size: 13px; margin-bottom: 14px; }
+  label { display: block; font-size: 13px; color: #fbbf24; margin: 10px 0 6px; font-weight: 700; }
+  input {
+    width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #475569;
+    background: #1e293b; color: #fff; font-size: 14px; outline: none;
+  }
+  .gender-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .g-btn {
+    padding: 10px; border-radius: 10px; border: 2px solid #475569;
+    background: #1e293b; color: #fff; font-weight: 700; cursor: pointer;
+  }
+  .g-btn.active { border-color: #f59e0b; background: #f59e0b; color: #0f172a; }
+  .btn-main {
+    width: 100%; margin-top: 16px; padding: 12px; border: none; border-radius: 12px;
+    background: #f59e0b; color: #0f172a; font-size: 15px; font-weight: 800; cursor: pointer;
+  }
+
+  #hud {
+    position: fixed; top: 10px; left: 10px; right: 10px;
+    display: flex; justify-content: space-between; gap: 10px; z-index: 500; pointer-events: none;
+  }
+  .box {
+    background: rgba(15,23,42,0.92); border: 2px solid #f59e0b; border-radius: 12px;
+    padding: 8px 12px; font-size: 12px; pointer-events: auto;
+  }
+  .code-badge { color: #4ade80; font-weight: 800; cursor: pointer; }
+
+  #chat-panel {
+    position: fixed; bottom: 14px; left: 14px; width: 320px; max-width: calc(100vw - 28px);
+    background: rgba(15,23,42,0.93); border: 2px solid #f59e0b; border-radius: 14px;
+    padding: 10px; z-index: 500;
+  }
+  #chat-log { max-height: 105px; overflow-y: auto; font-size: 12px; margin-bottom: 8px; }
+  .chat-msg { margin: 3px 0; color: #e2e8f0; }
+  .chat-msg b { color: #fbbf24; }
+  .chat-form { display: flex; gap: 6px; }
+  .chat-form input { padding: 7px 10px; font-size: 13px; }
+  .chat-form button {
+    padding: 7px 12px; border: none; border-radius: 8px; background: #f59e0b;
+    color: #0f172a; font-weight: 800; cursor: pointer;
+  }
+
+  .player-pin { display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -80%); }
+  .speech-bubble {
+    background: rgba(15,23,42,0.95); border: 2px solid #f59e0b; color: #fbbf24;
+    padding: 2px 8px; border-radius: 10px; font-size: 11px; white-space: nowrap; margin-bottom: 3px;
+  }
+  .avatar-tag {
+    background: #2563eb; border: 2px solid #fbbf24; color: #fff;
+    padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 800; white-space: nowrap;
+  }
+  .avatar-tag.girl { background: #db2777; border-color: #fde047; }
+  .avatar-tag.remote { border-color: #4ade80; }
+</style>
+</head>
+<body>
+
+<div id="lobby">
+  <div class="card">
+    <h1>🚗 دهۆک یا من — ترافیک و شەقام</h1>
+    <p>ب سیارێ د ناڤ شەقام و کۆلانێن دهۆکێ دا بگەرێ؛ ترافیک، ماتۆر، خەلکێ ئەنیمەیشن و پۆلیس ل سەر نەخشەی نە.</p>
+
+    <label>ناڤێ تە</label>
+    <input id="inp-name" value="دڵسۆز">
+
+    <label>کەسایەتی (کوڕ / کچ)</label>
+    <div class="gender-row">
+      <button class="g-btn active" id="g-boy" onclick="setGender('boy')">👦 کوڕ</button>
+      <button class="g-btn" id="g-girl" onclick="setGender('girl')">👧 کچ</button>
+    </div>
+
+    <label>کۆدێ ژۆرا هەڤالی</label>
+    <input id="inp-room" placeholder="ئەگەر هەڤالێ تە ژۆر چێکرییە کۆدی ل ڤێرە بنڤیسە">
+
+    <button class="btn-main" onclick="startGame()">دەست ب لێخۆڕینێ بکە</button>
+  </div>
+</div>
+
+<div id="hud" style="display:none;">
+  <div class="box">
+    <div>🚗 خێرایی: <b id="spd-txt">0</b> km/h | 📍 <b id="gps-txt">36.8669, 42.9503</b></div>
+    <div>🔑 کۆد: <span class="code-badge" id="my-code" onclick="copyCode()">...</span> | <span style="cursor:pointer;" onclick="centerOnMe()">🎯 سیارا من</span></div>
+  </div>
+  <div class="box">
+    <div>🚦 ترافیک: <b id="traffic-state" style="color:#4ade80;">کەسک</b></div>
+    <div>👥 هەڤال: <b id="peer-count">0</b></div>
+  </div>
+</div>
+
+<div id="map"></div>
+
+<div id="chat-panel" style="display:none;">
+  <div id="chat-log"></div>
+  <form class="chat-form" onsubmit="sendChat(event)">
+    <input id="chat-inp" placeholder="پەیڤەکێ ب بادینی بنڤیسە...">
+    <button type="submit">هنارتن</button>
+  </form>
+</div>
+
+<script>
+const DUHOK = [36.8669, 42.9503];
+let gender = 'boy', myName = 'دڵسۆز', peer = null;
+const connections = new Map(), remotePlayers = new Map();
+
+const me = {
+  lat: DUHOK[0], lng: DUHOK[1], heading: 0, speed: 0,
+  gender: 'boy', name: 'دڵسۆز', speech: ''
+};
+
+const map = L.map('map', { zoomControl: false }).setView(DUHOK, 16);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+
+// رێک و کۆلانێن ئەنیمەیشنێ ل دەوروبەرێ دهۆکێ
+const corridors = [
+  { lat: 36.8685, minLng: 42.942, maxLng: 42.962, dir: 1 },
+  { lat: 36.8668, minLng: 42.942, maxLng: 42.962, dir: -1 },
+  { lat: 36.8648, minLng: 42.944, maxLng: 42.960, dir: 1 }
+];
+
+// سیارێن سەردەمی و ماتۆر (NPC Traffic)
+const carColors = ['#e2e8f0', '#0f172a', '#ef4444', '#3b82f6', '#f59e0b', '#10b981', '#a855f7'];
+const trafficVehicles = Array.from({ length: 24 }, (_, i) => {
+  const road = corridors[i % corridors.length];
+  const isMoto = i % 5 === 0;
+  return {
+    lat: road.lat + (Math.random() - 0.5) * 0.0004,
+    lng: road.minLng + Math.random() * (road.maxLng - road.minLng),
+    dir: road.dir,
+    baseSpeed: (isMoto ? 0.000045 : 0.000032) * road.dir,
+    isMoto,
+    color: carColors[i % carColors.length]
+  };
+});
+
+// خەلکێ ئەنیمەیشن ل سەر پیادەرەوان (نە کەسێن راستی)
+const pedestrians = Array.from({ length: 30 }, (_, i) => ({
+  lat: 36.8655 + (Math.random() - 0.5) * 0.006,
+  lng: 42.946 + (Math.random() - 0.5) * 0.012,
+  dLat: (Math.random() - 0.5) * 0.000008,
+  dLng: (Math.random() - 0.5) * 0.000008,
+  color: i % 2 === 0 ? '#38bdf8' : '#f472b6'
+}));
+
+// پۆلیسێن هاتنوچوونێ ل سەر چوارڕێیان
+const policeUnits = [
+  { lat: 36.8676, lng: 42.9505, label: 'پۆلیس ١' },
+  { lat: 36.8658, lng: 42.9532, label: 'پۆلیس ٢' }
+];
+
+// تەبەقا Canvas ل سەر Leaflet
+const TrafficLayer = L.Layer.extend({
+  onAdd(map) {
+    this._map = map;
+    this._canvas = L.DomUtil.create('canvas', 'leaflet-zoom-animated');
+    this._canvas.style.pointerEvents = 'none';
+    map.getPanes().overlayPane.appendChild(this._canvas);
+    map.on('moveend zoomend resize', this._reset, this);
+    this._reset();
+  },
+  onRemove(map) {
+    map.getPanes().overlayPane.removeChild(this._canvas);
+    map.off('moveend zoomend resize', this._reset, this);
+  },
+  _reset() {
+    const size = this._map.getSize();
+    const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+    L.DomUtil.setPosition(this._canvas, topLeft);
+    this._canvas.width = size.x;
+    this._canvas.height = size.y;
+  },
+  render(lightRed) {
+    const ctx = this._canvas.getContext('2d');
+    ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
+
+    // خەلکێ سەر پییان
+    pedestrians.forEach(p => {
+      const pt = this._map.latLngToContainerPoint([p.lat, p.lng]);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // سیارە و ماتۆر
+    trafficVehicles.forEach(v => {
+      const pt = this._map.latLngToContainerPoint([v.lat, v.lng]);
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      if (v.dir < 0) ctx.scale(-1, 1);
+
+      if (v.isMoto) {
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(-7, -3, 14, 6);
+      } else {
+        ctx.fillStyle = v.color;
+        ctx.beginPath();
+        ctx.roundRect(-13, -6, 26, 12, 3);
+        ctx.fill();
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(-4, -4, 10, 8);
+      }
+      ctx.restore();
+    });
+
+    // پۆلیس ب لایتێن شین و سوور
+    const blink = Math.floor(Date.now() / 260) % 2 === 0;
+    policeUnits.forEach(pu => {
+      const pt = this._map.latLngToContainerPoint([pu.lat, pu.lng]);
+      ctx.fillStyle = '#1d4ed8';
+      ctx.beginPath();
+      ctx.roundRect(pt.x - 14, pt.y - 7, 28, 14, 3);
+      ctx.fill();
+
+      ctx.fillStyle = blink ? '#ef4444' : '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y - 9, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 10px Vazirmatn';
+      ctx.textAlign = 'center';
+      ctx.fillText(pu.label, pt.x, pt.y + 18);
+    });
+
+    // نیشانا ترافیکێ ل ناڤەراستێ
+    const tPt = this._map.latLngToContainerPoint(DUHOK);
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(tPt.x, tPt.y, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = lightRed ? '#ef4444' : '#22c55e';
+    ctx.beginPath();
+    ctx.arc(tPt.x, tPt.y, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+});
+
+const trafficLayer = new TrafficLayer().addTo(map);
+
+function makeCarIcon(p, isRemote = false) {
+  const bubble = p.speech ? `<div class="speech-bubble">${p.speech}</div>` : '';
+  const cls = `avatar-tag ${p.gender === 'girl' ? 'girl' : ''} ${isRemote ? 'remote' : ''}`;
+  const emoji = p.gender === 'girl' ? '👧' : '👦';
+  return L.divIcon({
+    className: '',
+    html: `<div class="player-pin">${bubble}<div class="${cls}">🚗 ${emoji} ${p.name}</div></div>`,
+    iconSize: [0, 0]
+  });
+}
+
+let myMarker = null;
+const keys = {};
+
+function setGender(g) {
+  gender = g;
+  document.getElementById('g-boy').classList.toggle('active', g === 'boy');
+  document.getElementById('g-girl').classList.toggle('active', g === 'girl');
+}
+
+function copyCode() {
+  const code = document.getElementById('my-code').textContent;
+  navigator.clipboard?.writeText(code);
+  addChat('سیستەم', `کۆدێ تە (${code}) کۆپی بوو.`);
+}
+
+function centerOnMe() { map.panTo([me.lat, me.lng]); }
+
+function startGame() {
+  myName = document.getElementById('inp-name').value.trim() || 'دڵسۆز';
+  me.name = myName; me.gender = gender;
+
+  document.getElementById('lobby').style.display = 'none';
+  document.getElementById('hud').style.display = 'flex';
+  document.getElementById('chat-panel').style.display = 'block';
+
+  myMarker = L.marker([me.lat, me.lng], { icon: makeCarIcon(me, false) }).addTo(map);
+  setTimeout(() => map.invalidateSize(), 150);
+
+  addEventListener('keydown', e => { if (document.activeElement.id !== 'chat-inp') keys[e.key.toLowerCase()] = true; });
+  addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+  initPeer(document.getElementById('inp-room').value.trim());
+  requestAnimationFrame(tick);
+}
+
+function tick() {
+  const cycle = Math.floor(Date.now() / 6000) % 2;
+  const lightRed = cycle === 1;
+  const st = document.getElementById('traffic-state');
+  st.textContent = lightRed ? 'سوور (راوەستە)' : 'کەسک';
+  st.style.color = lightRed ? '#f87171' : '#4ade80';
+
+  // لێخۆڕینا سیارا یاریکەری
+  let moving = false;
+  const step = 0.000045;
+  if (keys['arrowup'] || keys['w']) { me.lat += step; moving = true; }
+  if (keys['arrowdown'] || keys['s']) { me.lat -= step; moving = true; }
+  if (keys['arrowright'] || keys['d']) { me.lng += step; moving = true; }
+  if (keys['arrowleft'] || keys['a']) { me.lng -= step; moving = true; }
+
+  me.speed = moving ? 48 : 0;
+  document.getElementById('spd-txt').textContent = me.speed;
+  document.getElementById('gps-txt').textContent = `${me.lat.toFixed(4)}, ${me.lng.toFixed(4)}`;
+
+  if (myMarker) {
+    myMarker.setLatLng([me.lat, me.lng]);
+    if (moving && Math.random() < 0.35) {
+      broadcast({ type: 'move', name: me.name, gender: me.gender, lat: me.lat, lng: me.lng, speech: me.speech });
+    }
+  }
+
+  // جوولا ترافیک و خەلکێ ئەنیمەیشن
+  trafficVehicles.forEach(v => {
+    const nearSignal = Math.abs(v.lng - DUHOK[1]) < 0.0018 && Math.abs(v.lat - DUHOK[0]) < 0.003;
+    const factor = (lightRed && nearSignal) ? 0 : 1;
+    v.lng += v.baseSpeed * factor;
+    if (v.lng > 42.963) v.lng = 42.942;
+    if (v.lng < 42.941) v.lng = 42.962;
+  });
+
+  pedestrians.forEach(p => {
+    p.lat += p.dLat; p.lng += p.dLng;
+    if (Math.random() < 0.01) { p.dLat *= -1; p.dLng *= -1; }
+  });
+
+  trafficLayer.render(lightRed);
+  requestAnimationFrame(tick);
+}
+
+// PeerJS Multiplayer
+function initPeer(joinCode) {
+  const myId = 'DHK-' + Math.random().toString(36).substring(2, 7).toUpperCase();
+  peer = new Peer(myId);
+  peer.on('open', id => {
+    document.getElementById('my-code').textContent = id;
+    if (joinCode && joinCode !== id) setupConn(peer.connect(joinCode));
+  });
+  peer.on('connection', conn => setupConn(conn));
+}
+
+function setupConn(conn) {
+  conn.on('open', () => {
+    connections.set(conn.peer, conn);
+    document.getElementById('peer-count').textContent = connections.size;
+    conn.send({ type: 'move', name: me.name, gender: me.gender, lat: me.lat, lng: me.lng, speech: me.speech });
+  });
+  conn.on('data', data => {
+    if (data.type === 'move') {
+      let rp = remotePlayers.get(conn.peer);
+      if (!rp) {
+        const marker = L.marker([data.lat, data.lng], { icon: makeCarIcon(data, true) }).addTo(map);
+        remotePlayers.set(conn.peer, { ...data, marker });
+      } else {
+        Object.assign(rp, data);
+        rp.marker.setLatLng([data.lat, data.lng]);
+        rp.marker.setIcon(makeCarIcon(rp, true));
+      }
+    } else if (data.type === 'chat') {
+      addChat(data.name, data.text);
+      const rp = remotePlayers.get(conn.peer);
+      if (rp) {
+        rp.speech = data.text;
+        rp.marker.setIcon(makeCarIcon(rp, true));
+        setTimeout(() => { rp.speech = ''; rp.marker.setIcon(makeCarIcon(rp, true)); }, 4500);
+      }
